@@ -71,47 +71,99 @@
 <body>
 
   <div class="ui" id="start-screen">
-  <button id="btn" onclick="startScanner()">
+ <button id="btn">📷️ Включить сканер</button>
   📷️ Включить сканер
 </button>
     <div id="log">Нажмите кнопку для запуска камеры</div>
   </div>
 
   <div class="frame" id="frame"></div>
-  <video id="video" playsinline muted></video>
+<video id="video" playsinline muted></video>
 
- <script>
+<script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+
+<script>
+const BOT_USERNAME = "aredvko_store_bot";
+
 const video = document.getElementById("video");
 const log = document.getElementById("log");
 const btn = document.getElementById("btn");
 const frame = document.getElementById("frame");
 const startScreen = document.getElementById("start-screen");
 
+let codeReader = null;
+let controls = null;
+let detected = false;
+
 async function startScanner() {
-  log.innerText = "1. JavaScript работает! Запрашиваем камеру...";
-  
   try {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error("Нет доступа к API камеры. Проверь HTTPS.");
+    log.innerText = "Запускаем сканер...";
+    btn.disabled = true;
+
+    if (!window.ZXing) {
+      throw new Error("Не удалось загрузить библиотеку ZXing. Проверь интернет.");
     }
 
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "environment" },
-      audio: false
-    });
-
-    video.srcObject = stream;
-    video.style.display = "block";
-    await video.play();
+    codeReader = new ZXing.BrowserMultiFormatReader();
 
     startScreen.style.display = "none";
+    video.style.display = "block";
     frame.style.display = "block";
 
-    log.innerText = "Камера успешно запущена!";
+    await codeReader.decodeFromVideoDevice(
+      undefined,
+      video,
+      (result, error, scannerControls) => {
+
+        if (scannerControls) {
+          controls = scannerControls;
+        }
+
+        if (result && !detected) {
+          detected = true;
+
+          const value = result.getText();
+
+          log.innerText = "Найден штрихкод: " + value;
+
+          if (!/^[A-Za-z0-9_-]{1,64}$/.test(value)) {
+            alert("Неподдерживаемый формат: " + value);
+            stopScanner();
+            return;
+          }
+
+          stopScanner();
+
+          window.location.href =
+            "https://t.me/" + BOT_USERNAME +
+            "?start=" + encodeURIComponent(value);
+        }
+      }
+    );
 
   } catch (error) {
-    log.innerText = "Ошибка: " + error.name + " — " + error.message;
+    stopScanner();
+
+    startScreen.style.display = "block";
+    video.style.display = "none";
+    frame.style.display = "none";
+    btn.disabled = false;
+
+    log.innerText = "Ошибка: " + error.message;
   }
+}
+
+function stopScanner() {
+  if (controls) {
+    controls.stop();
+    controls = null;
+  }
+
+  if (codeReader) {
+    codeReader.reset();
+  }
+
+  video.srcObject = null;
 }
 </script>
 
