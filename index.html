@@ -71,9 +71,7 @@
 <body>
 
   <div class="ui" id="start-screen">
-    <button id="btn" onclick="startScanner()">
-  📷️ Включить сканер
-</button>
+   <button id="btn">📷️ Включить сканер</button>
     <div id="log">Нажмите кнопку для запуска камеры</div>
   </div>
 
@@ -133,8 +131,8 @@
               return;
             }
 
-            window.location.href =
-              https://t.me/${BOT_USERNAME}?start=${value};
+           window.location.href =
+  "https://t.me/" + BOT_USERNAME + "?start=" + encodeURIComponent(value);
 
             return;
           }
@@ -226,7 +224,7 @@
       }
     }
 
-    btn.addEventListener("click", startScanner);
+  btn.addEventListener("click", startScanner);
   </script>
 
 </body>
