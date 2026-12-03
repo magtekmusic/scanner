@@ -2,8 +2,9 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Сканер товаров</title>
+  <script src="https://telegram.org"></script>
 
   <style>
     * {
@@ -52,7 +53,7 @@
       transform: translate(-50%, -50%);
       border: 3px solid #00ff88;
       border-radius: 16px;
-      box-shadow: 0 0 0 9999px rgba(0,0,0,0.45);
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
       pointer-events: none;
     }
 
@@ -80,26 +81,28 @@
     }
   </style>
 </head>
-
 <body>
 
   <div class="ui" id="start-screen">
-    <button id="btn">📷️ Включить сканер</button>
-    <div id="log">
-      Наведите камеру на штрихкод товара
-    </div>
+    <button id="btn">📷 Включить сканер</button>
+    <div id="log">Наведите камеру на штрихкод товара</div>
   </div>
 
   <div class="frame" id="frame"></div>
-
   <video id="video" playsinline muted></video>
 
   <!-- Библиотека распознавания штрихкодов -->
-  <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+  <script src="https://unpkg.com"></script>
 
   <script>
     // НАСТРОЙКИ
     const BOT_USERNAME = "aredvko_store_bot";
+
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
 
     const video = document.getElementById("video");
     const log = document.getElementById("log");
@@ -108,140 +111,89 @@
     const startScreen = document.getElementById("start-screen");
 
     let codeReader = null;
-    let controls = null;
     let detected = false;
     let starting = false;
 
     // ОСТАНОВКА СКАНЕРА
     function stopScanner() {
-      if (controls) {
-        controls.stop();
-        controls = null;
-      }
-
       if (codeReader) {
         codeReader.reset();
       }
-
       video.srcObject = null;
     }
 
     // ЗАПУСК СКАНЕРА
     async function startScanner() {
-
       if (starting || detected) return;
 
       starting = true;
       btn.disabled = true;
-
       log.innerText = "Загружаем сканер...";
 
       try {
-
-        // Проверяем библиотеку
         if (!window.ZXing) {
-          throw new Error(
-            "Библиотека ZXing не загрузилась. Проверь интернет."
-          );
+          throw new Error("Библиотека ZXing не загрузилась. Проверьте интернет.");
         }
 
-        // Проверяем камеру
-        if (!navigator.mediaDevices ||
-            !navigator.mediaDevices.getUserMedia) {
-          throw new Error(
-            "Нет доступа к камере. Необходим HTTPS."
-          );
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error("Нет доступа к камере. Необходим HTTPS.");
         }
 
         detected = false;
-
         codeReader = new ZXing.BrowserMultiFormatReader();
 
         startScreen.style.display = "none";
         video.style.display = "block";
         frame.style.display = "block";
 
-        log.innerText = "Наведите камеру на штрихкод...";
-
-        // Запускаем распознавание
-        controls = await codeReader.decodeFromVideoDevice(
+        await codeReader.decodeFromVideoDevice(
           undefined,
           video,
           (result, error) => {
-
             if (result && !detected) {
-
               detected = true;
-
               const value = result.getText();
+              stopScanner();
 
-              log.innerText =
-                "Штрихкод найден: " + value;
-
-              // Telegram поддерживает в start-параметре
-              // латинские буквы, цифры, _ и -
+              // Проверка допустимых символов для start-параметра Telegram
               if (!/^[A-Za-z0-9_-]{1,64}$/.test(value)) {
-
-                stopScanner();
-
                 video.style.display = "none";
                 frame.style.display = "none";
                 startScreen.style.display = "block";
-
-                log.innerText =
-                  "Код не подходит для передачи Telegram: " + value;
-
+                log.innerText = "Код не подходит для передачи Telegram: " + value;
                 detected = false;
                 starting = false;
                 btn.disabled = false;
-
                 return;
               }
 
-              // Останавливаем камеру
-              stopScanner();
+              const telegramUrl = "https://t.me" + BOT_USERNAME + "?start=" + encodeURIComponent(value);
 
-              log.innerText = "Переходим в Telegram...";
-
-// Передаём артикул боту
-const telegramUrl =
-  "https://t.me/" +
-  BOT_USERNAME +
-  "?start=" +
-  encodeURIComponent(value);
-
-setTimeout(() => {
-  window.location.href = telegramUrl;
-}, 300);
-}
+              // Переход в Telegram (плавное закрытие если открыто внутри WebApp)
+              if (tg && tg.openTelegramLink) {
+                tg.openTelegramLink(telegramUrl);
+                tg.close();
+              } else {
+                window.location.href = telegramUrl;
+              }
+            }
+          }
         );
-
-        // Если код считался до завершения запуска
-        if (detected && controls) {
-          controls.stop();
-        }
 
         starting = false;
 
       } catch (error) {
-
         stopScanner();
-
         video.style.display = "none";
         frame.style.display = "none";
         startScreen.style.display = "block";
-
-        log.innerText =
-          "Ошибка: " + error.name + " — " + error.message;
-
+        log.innerText = "Ошибка: " + error.name + " — " + error.message;
         starting = false;
         btn.disabled = false;
       }
     }
 
-    // ПОДКЛЮЧАЕМ КНОПКУ
     btn.addEventListener("click", startScanner);
-
   </script>
 
 </body>
