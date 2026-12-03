@@ -3,65 +3,229 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Сканер</title>
+  <title>Сканер товаров</title>
+
   <style>
-    body { margin: 0; background: #000; color: #fff; font-family: sans-serif; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; overflow: hidden; }
-    video { width: 100%; height: 100%; object-fit: cover; position: absolute; top: 0; left: 0; z-index: 1; display: none; }
-    .ui { position: relative; z-index: 2; padding: 20px; }
-    .frame { position: relative; z-index: 2; width: 280px; height: 130px; border: 3px solid #00ff88; border-radius: 16px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45); display: none; margin: auto; }
-    #btn { background: #2ea6ff; color: #fff; border: none; padding: 18px 32px; border-radius: 16px; font-size: 20px; font-weight: bold; cursor: pointer; }
-    #log { margin-top: 15px; font-size: 14px; color: #ccc; max-width: 320px; word-wrap: break-word; }
+    body {
+      margin: 0;
+      background: #000;
+      color: #fff;
+      font-family: sans-serif;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      display: none;
+    }
+
+    .ui {
+      position: relative;
+      z-index: 2;
+      padding: 20px;
+    }
+
+    .frame {
+      position: absolute;
+      z-index: 2;
+      width: 280px;
+      height: 130px;
+      border: 3px solid #00ff88;
+      border-radius: 16px;
+      box-shadow: 0 0 0 9999px rgba(0,0,0,.45);
+      display: none;
+      pointer-events: none;
+    }
+
+    #btn {
+      background: #2ea6ff;
+      color: white;
+      border: none;
+      padding: 18px 32px;
+      border-radius: 16px;
+      font-size: 20px;
+      font-weight: bold;
+    }
+
+    #log {
+      margin-top: 15px;
+      font-size: 14px;
+      color: #ccc;
+      max-width: 320px;
+      overflow-wrap: anywhere;
+    }
   </style>
 </head>
+
 <body>
+
   <div class="ui" id="start-screen">
-    <button id="btn" onclick="startScanner()">📷️ Включить сканер</button>
+    <button id="btn">📷️ Включить сканер</button>
     <div id="log">Нажмите кнопку для запуска камеры</div>
   </div>
+
   <div class="frame" id="frame"></div>
-  <video id="video" playsinline autoplay muted></video>
+  <video id="video" playsinline muted></video>
 
   <script>
-    const BOT_USERNAME = "ВАШ_БОТ_ЮЗЕРНЕЙМ";
-    const video = document.getElementById('video');
-    const log = document.getElementById('log');
+    const BOT_USERNAME = "aredvko_store_bot";
 
-    async function startScanner() {
-      log.innerText = "Запрос камеры...";
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "environment" },
-          audio: false
-        });
-        
-        document.getElementById('start-screen').style.display = 'none';
-        video.style.display = 'block';
-        document.getElementById('frame').style.display = 'block';
-        
-        video.srcObject = stream;
-        await video.play();
+    const video = document.getElementById("video");
+    const log = document.getElementById("log");
+    const frame = document.getElementById("frame");
+    const startScreen = document.getElementById("start-screen");
+    const btn = document.getElementById("btn");
 
-        if ('BarcodeDetector' in window) {
-          const detector = new BarcodeDetector();
-          setInterval(async () => {
-            if (video.readyState === video.HAVE_ENOUGH_DATA) {
-              try {
-                const codes = await detector.detect(video);
-                if (codes.length > 0) {
-                  const code = encodeURIComponent(codes[0].rawValue);
-                  stream.getTracks().forEach(t => t.stop());
-                  window.location.href = https://t.me{BOT_USERNAME}?start=${code};
-                }
-              } catch (e) {}
+    let stream = null;
+    let scanning = false;
+    let detected = false;
+    let detector = null;
+
+    function stopCamera() {
+      scanning = false;
+
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+      }
+
+      video.srcObject = null;
+    }
+
+    async function scan() {
+      if (!scanning || detected) return;
+
+      if (video.readyState >= 2) {
+        try {
+          const codes = await detector.detect(video);
+
+          if (codes.length > 0) {
+            const value = codes[0].rawValue;
+
+            if (!value) return;
+
+            detected = true;
+            log.innerText = "Штрихкод найден: " + value;
+
+            stopCamera();
+
+            // Для обычных товарных EAN/UPC штрихкодов
+            // значение состоит из цифр и подходит для start-параметра.
+            if (!/^[A-Za-z0-9_-]{1,64}$/.test(value)) {
+              log.innerText =
+                "Неподдерживаемый формат кода для Telegram: " + value;
+              startScreen.style.display = "block";
+              video.style.display = "none";
+              frame.style.display = "none";
+              return;
             }
-          }, 200);
-        } else {
-          alert("Ваш браузер не поддерживает BarcodeDetector");
+
+            window.location.href =
+              https://t.me/${BOT_USERNAME}?start=${value};
+
+            return;
+          }
+        } catch (error) {
+          log.innerText = "Ошибка распознавания: " + error.message;
         }
-      } catch (err) {
-        log.innerText = "Ошибка (" + err.name + "): " + err.message;
+      }
+
+      if (scanning) {
+        setTimeout(scan, 200);
       }
     }
+
+    async function startScanner() {
+      try {
+        log.innerText = "Запрашиваем доступ к камере...";
+        btn.disabled = true;
+
+        if (!navigator.mediaDevices ||
+            !navigator.mediaDevices.getUserMedia) {
+          throw new Error(
+            "Браузер не поддерживает доступ к камере. Откройте страницу через HTTPS."
+          );
+        }
+
+        if (!("BarcodeDetector" in window)) {
+          throw new Error(
+            "Браузер не поддерживает BarcodeDetector. Нужен другой браузер или библиотека распознавания."
+          );
+        }
+
+        const formats = await BarcodeDetector.getSupportedFormats();
+
+        const preferred = [
+          "ean_13",
+          "ean_8",
+          "upc_a",
+          "upc_e",
+          "code_128",
+          "code_39",
+          "itf"
+        ];
+
+        const supported = preferred.filter(
+          format => formats.includes(format)
+        );
+
+        if (supported.length === 0) {
+          throw new Error("Нет поддерживаемых форматов товарных штрихкодов.");
+        }
+
+        detector = new BarcodeDetector({
+          formats: supported
+        });
+
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          }
+        });
+
+        video.srcObject = stream;
+        video.style.display = "block";
+
+        await video.play();
+
+        startScreen.style.display = "none";
+        frame.style.display = "block";
+
+        detected = false;
+        scanning = true;
+
+        scan();
+
+      } catch (error) {
+        stopCamera();
+
+        video.style.display = "none";
+        frame.style.display = "none";
+        startScreen.style.display = "block";
+
+        log.innerText =
+          "Ошибка (" + error.name + "): " + error.message;
+
+        btn.disabled = false;
+      }
+    }
+
+    btn.addEventListener("click", startScanner);
   </script>
+
 </body>
 </html>
