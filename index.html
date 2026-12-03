@@ -4,44 +4,39 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Сканер</title>
+  <script src="https://unpkg.com"></script>
   <style>
-    body { margin: 0; background: #18222d; color: #fff; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; padding: 20px; box-sizing: border-box; text-align: center; }
-    .btn { background: #2ea6ff; color: #fff; font-size: 20px; font-weight: bold; padding: 18px 32px; border-radius: 16px; border: none; cursor: pointer; display: inline-block; }
-    input[type="file"] { display: none; }
-    #status { margin-top: 20px; font-size: 16px; color: #aaa; }
+    body { margin: 0; background: #000; color: #fff; font-family: sans-serif; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: space-between; height: 100vh; overflow: hidden; }
+    video { width: 100%; height: 100%; object-fit: cover; position: absolute; top: 0; left: 0; z-index: 1; }
+    .top { position: relative; z-index: 2; background: rgba(0,0,0,0.65); padding: 12px 20px; border-radius: 12px; margin-top: 20px; font-size: 16px; }
+    .frame { position: relative; z-index: 2; width: 280px; height: 130px; border: 3px solid #00ff88; border-radius: 16px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45); margin: auto; }
   </style>
 </head>
 <body>
-  <label class="btn" for="cam-input">📷️ Сфотографировать штрихкод</label>
-  <input id="cam-input" type="file" accept="image/*" capture="environment" onchange="scanFile(this)">
-  <div id="status">Нажмите кнопку, сделайте фото этикетки — бот сразу откроется с ответом</div>
+  <div class="top" id="status">Наведите зелёную рамку на штрихкод</div>
+  <div class="frame"></div>
+  <video id="video" playsinline autoplay muted></video>
 
   <script>
-    const BOT_USERNAME = "ВАШ_БОТ_ЮЗЕРНЕЙМ"; // Например: aredvko_store_bot (БЕЗ символа @)
+    const BOT_USERNAME = "ВАШ_БОТ_ЮЗЕРНЕЙМ"; // Впиши логин бота БЕЗ @
     const statusEl = document.getElementById('status');
+    const codeReader = new ZXing.BrowserMultiFormatReader();
 
-    async function scanFile(input) {
-      if (!input.files || !input.files[0]) return;
-      const file = input.files[0];
-      statusEl.innerText = "⏳️ Распознаю...";
-
-      try {
-        if ('BarcodeDetector' in window) {
-          const img = await createImageBitmap(file);
-          const detector = new BarcodeDetector();
-          const codes = await detector.detect(img);
-          if (codes.length > 0) {
-            const code = encodeURIComponent(codes[0].rawValue);
-            // Перекидываем обратно в Telegram с отсканированным кодом
-            window.location.href = https://t.me{BOT_USERNAME}?start=${code};
-            return;
-          }
+    codeReader.decodeFromConstraints(
+      { video: { facingMode: 'environment' } },
+      'video',
+      (result, err) => {
+        if (result) {
+          const code = encodeURIComponent(result.text);
+          statusEl.innerText = "✅ Считано: " + result.text;
+          codeReader.reset();
+          // Мгновенно возвращаем в Telegram с кодом
+          window.location.href = https://t.me{BOT_USERNAME}?start=${code};
         }
-        statusEl.innerText = "❌ Не удалось прочитать штрихкод. Попробуйте сфотографировать ближе.";
-      } catch (err) {
-        statusEl.innerText = "Ошибка: " + err.message;
       }
-    }
+    ).catch(err => {
+      statusEl.innerText = "Ошибка камеры: " + err;
+    });
   </script>
 </body>
 </html>
