@@ -4,10 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Сканер</title>
-  <script src="https://telegram.org"></script>
   <style>
     body { margin: 0; background: #18222d; color: #fff; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; padding: 20px; box-sizing: border-box; text-align: center; }
-    .btn { background: #2ea6ff; color: #fff; font-size: 20px; font-weight: bold; padding: 18px 32px; border-radius: 16px; border: none; cursor: pointer; display: inline-block; box-shadow: 0 4px 15px rgba(46,166,255,0.4); }
+    .btn { background: #2ea6ff; color: #fff; font-size: 20px; font-weight: bold; padding: 18px 32px; border-radius: 16px; border: none; cursor: pointer; display: inline-block; }
     input[type="file"] { display: none; }
     #status { margin-top: 20px; font-size: 16px; color: #aaa; }
   </style>
@@ -15,17 +14,16 @@
 <body>
   <label class="btn" for="cam-input">📷️ Сфотографировать штрихкод</label>
   <input id="cam-input" type="file" accept="image/*" capture="environment" onchange="scanFile(this)">
-  <div id="status">Нажмите синюю кнопку, чтобы открыть камеру</div>
+  <div id="status">Нажмите кнопку, сделайте фото этикетки — бот сразу откроется с ответом</div>
 
   <script>
-    const tg = window.Telegram.WebApp;
-    tg.expand();
+    const BOT_USERNAME = "ВАШ_БОТ_ЮЗЕРНЕЙМ"; // Например: aredvko_store_bot (БЕЗ символа @)
     const statusEl = document.getElementById('status');
 
     async function scanFile(input) {
       if (!input.files || !input.files[0]) return;
       const file = input.files[0];
-      statusEl.innerText = "⏳️ Распознаю штрихкод...";
+      statusEl.innerText = "⏳️ Распознаю...";
 
       try {
         if ('BarcodeDetector' in window) {
@@ -33,12 +31,13 @@
           const detector = new BarcodeDetector();
           const codes = await detector.detect(img);
           if (codes.length > 0) {
-            tg.sendData(codes[0].rawValue);
-            tg.close();
+            const code = encodeURIComponent(codes[0].rawValue);
+            // Перекидываем обратно в Telegram с отсканированным кодом
+            window.location.href = https://t.me{BOT_USERNAME}?start=${code};
             return;
           }
         }
-        statusEl.innerText = "❌ Штрихкод не распознан. Сфотографируйте ближе и чётче.";
+        statusEl.innerText = "❌ Не удалось прочитать штрихкод. Попробуйте сфотографировать ближе.";
       } catch (err) {
         statusEl.innerText = "Ошибка: " + err.message;
       }
