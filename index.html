@@ -119,25 +119,21 @@ async function startScanner() {
           controls = scannerControls;
         }
 
-        if (result && !detected) {
-          detected = true;
+if (result && !detected) {
+  detected = true;
 
-          const value = result.getText();
+  const value = result.getText();
 
-          log.innerText = "Найден штрихкод: " + value;
+  log.innerText = "✅ ШТРИХКОД НАЙДЕН: " + value;
 
-          if (!/^[A-Za-z0-9_-]{1,64}$/.test(value)) {
-            alert("Неподдерживаемый формат: " + value);
-            stopScanner();
-            return;
-          }
+  alert("Распознан код: " + value);
 
-          stopScanner();
+  stopScanner();
 
-          window.location.href =
-            "https://t.me/" + BOT_USERNAME +
-            "?start=" + encodeURIComponent(value);
-        }
+  window.location.href =
+    "https://t.me/" + BOT_USERNAME +
+    "?start=" + encodeURIComponent(value);
+}
       }
     );
 
