@@ -5,88 +5,57 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Сканер</title>
   <script src="https://telegram.org"></script>
+  <script src="https://jsdelivr.net"></script>
   <style>
-    body { margin: 0; background: #000; color: #fff; font-family: sans-serif; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: space-between; height: 100vh; overflow: hidden; }
-    video { width: 100%; height: 100%; object-fit: cover; position: absolute; top: 0; left: 0; z-index: 1; }
-    .top { position: relative; z-index: 2; background: rgba(0,0,0,0.6); padding: 12px 20px; border-radius: 12px; margin-top: 20px; }
-    .frame { position: relative; z-index: 2; width: 260px; height: 140px; border: 3px solid #00ff88; border-radius: 16px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45); }
-    .bottom { position: relative; z-index: 2; margin-bottom: 30px; display: flex; gap: 10px; }
-    button { background: rgba(255,255,255,0.2); color: #fff; border: 1px solid #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; }
+    body { margin: 0; background: #18222d; color: #fff; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; padding: 20px; box-sizing: border-box; text-align: center; }
+    .btn { background: #2ea6ff; color: #fff; font-size: 20px; font-weight: bold; padding: 18px 32px; border-radius: 16px; border: none; cursor: pointer; display: inline-block; box-shadow: 0 4px 15px rgba(46,166,255,0.4); }
+    input[type="file"] { display: none; }
+    #status { margin-top: 20px; font-size: 16px; color: #aaa; }
+    #reader { display: none; }
   </style>
 </head>
 <body>
-  <div class="top" id="info">Наведите рамку на штрихкод</div>
-  <div class="frame"></div>
-  <div class="bottom">
-    <button onclick="switchCam()">🔄 Сменить объектив</button>
-  </div>
-  <video id="video" playsinline autoplay muted></video>
+  <label class="btn" for="cam-input">📷️ Сфотографировать штрихкод</label>
+  <input id="cam-input" type="file" accept="image/*" capture="environment" onchange="scanFile(this)">
+  <div id="status">Нажмите кнопку, наведите камеру на штрихкод и сделайте фото</div>
+  <div id="reader"></div>
 
   <script>
     const tg = window.Telegram.WebApp;
     tg.expand();
+    const statusEl = document.getElementById('status');
 
-    const video = document.getElementById('video');
-    const info = document.getElementById('info');
-    let cameras = [];
-    let currentIndex = 0;
-    let currentStream = null;
+    // Автоматически открываем камеру при запуске (если разрешено)
+    window.onload = () => {
+      setTimeout(() => { document.getElementById('cam-input').click(); }, 300);
+    };
 
-    async function startStream(deviceId) {
-      if (currentStream) {
-        currentStream.getTracks().forEach(t => t.stop());
-      }
-      const constraints = deviceId
-        ? { video: { deviceId: { exact: deviceId } } }
-        : { video: { facingMode: 'environment' } };
+    async function scanFile(input) {
+      if (!input.files || !input.files[0]) return;
+      const file = input.files[0];
+      statusEl.innerText = "⏳️ Распознаю штрихкод...";
 
-      currentStream = await navigator.mediaDevices.getUserMedia(constraints);
-      video.srcObject = currentStream;
-      await video.play();
-    }
-
-    function switchCam() {
-      if (cameras.length > 1) {
-        currentIndex = (currentIndex + 1) % cameras.length;
-        info.innerText = 'Камера ' + (currentIndex + 1) + ' из ' + cameras.length;
-        startStream(cameras[currentIndex].deviceId);
-      }
-    }
-
-    async function init() {
       try {
-        await startStream();
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        cameras = devices.filter(d => d.kind === 'videoinput');
-        const backCams = cameras.filter(c => c.label.toLowerCase().includes('back') || c.label.toLowerCase().includes('0'));
-        if (backCams.length > 1) {
-          cameras = backCams;
-          currentIndex = cameras.length - 1;
-          await startStream(cameras[currentIndex].deviceId);
-        }
-
+        // Сначала пробуем встроенный быстрый распознаватель Android
         if ('BarcodeDetector' in window) {
+          const img = await createImageBitmap(file);
           const detector = new BarcodeDetector();
-          setInterval(async () => {
-            if (video.readyState === video.HAVE_ENOUGH_DATA) {
-              try {
-                const barcodes = await detector.detect(video);
-                if (barcodes.length > 0) {
-                  const code = barcodes[0].rawValue;
-                  if (currentStream) currentStream.getTracks().forEach(t => t.stop());
-                  tg.sendData(code);
-                  tg.close();
-                }
-              } catch (e) {}
-            }
-          }, 250);
+          const codes = await detector.detect(img);
+          if (codes.length > 0) {
+            tg.sendData(codes[0].rawValue);
+            tg.close();
+            return;
+          }
         }
+        // Резервный распознаватель
+        const html5QrCode = new Html5Qrcode("reader");
+        const decodedText = await html5QrCode.scanFile(file, true);
+        tg.sendData(decodedText);
+        tg.close();
       } catch (err) {
-        info.innerText = 'Нет доступа: ' + err.message;
+        statusEl.innerText = "❌ Штрихкод не распознан. Попробуйте сфотографировать ближе и чётче.";
       }
     }
-
-    init();
   </script>
 </body>
 </html>
