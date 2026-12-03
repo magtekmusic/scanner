@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Сканер товаров</title>
-  <script src="https://telegram.org"></script>
+  <!-- 1. ИСПРАВЛЕНО: Официальный скрипт Telegram WebApp -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
 
   <style>
     * { box-sizing: border-box; }
@@ -59,6 +60,8 @@
       font-size: 19px;
       font-weight: bold;
       cursor: pointer;
+      width: 100%;
+      max-width: 300px;
     }
     #btn:disabled { opacity: 0.5; }
     #log {
@@ -73,22 +76,28 @@
 <body>
 
   <div class="ui" id="start-screen">
-    <button id="btn" type="button">📷 Включить сканер</button>
+    <button id="btn" type="button">📷️ Включить сканер</button>
     <div id="log">Наведите камеру на штрихкод товара</div>
   </div>
 
   <div class="frame" id="frame"></div>
   <video id="video" playsinline muted autoplay></video>
 
-  <!-- Локальный файл библиотеки из вашего репозитория (запасной вариант — jsdelivr) -->
-  <script src="./zxing.min.js" onerror="this.onerror=null;this.src='https://jsdelivr.net';"></script>
+  <!-- 2. ИСПРАВЛЕНО: Подключение ZXing с надежного CDN -->
+  <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
 
   <script>
     const BOT_USERNAME = "aredvko_store_bot";
-    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    const tg = window.Telegram?.WebApp;
+    
     if (tg) {
       tg.ready();
       tg.expand();
+      // Включаем логирование для отладки в Telegram
+      tg.onEvent('themeChanged', () => {});
+      console.log('Telegram WebApp initialized:', tg.initDataUnsafe);
+    } else {
+      console.warn('Telegram WebApp not available. Running in browser?');
     }
 
     const video = document.getElementById("video");
@@ -101,9 +110,17 @@
     let detected = false;
     let starting = false;
 
+    // Функция для вывода ошибок в лог и через Telegram alert
+    function showError(message) {
+      log.innerText = "Ошибка: " + message;
+      if (tg && tg.showAlert) {
+        tg.showAlert(message);
+      }
+    }
+
     function stopScanner() {
       if (codeReader) {
-        try { codeReader.reset(); } catch (e) {}
+        try { codeReader.reset(); } catch (e) { console.error('Reset error:', e); }
       }
       if (video.srcObject) {
         video.srcObject.getTracks().forEach(track => track.stop());
@@ -116,24 +133,26 @@
 
       starting = true;
       btn.disabled = true;
-      log.innerText = "1/3 Проверка библиотеки...";
+      log.innerText = "1/3 Проверка библиотеки ZXing...";
 
       try {
-        if (!window.ZXing) {
-          throw new Error("Библиотека ZXing не загружена. Откройте страницу в Chrome или загрузите zxing.min.js в репозиторий.");
+        // Проверка загрузки ZXing
+        if (typeof ZXing === 'undefined') {
+          throw new Error("Библиотека ZXing не загружена. Проверьте интернет-соединение.");
         }
 
         log.innerText = "2/3 Запрос доступа к камере...";
 
+        // Проверка поддержки getUserMedia
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          throw new Error("Браузер Telegram заблокировал камеру. Нажмите три точки сверху -> Открыть в Chrome.");
+          throw new Error("Ваш браузер или WebView не поддерживает доступ к камере.");
         }
 
-        // Явно запрашиваем разрешение на камеру до запуска ZXing
+        // Явный запрос разрешения на камеру (важно для Telegram WebView)
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: "environment" }
         });
-        stream.getTracks().forEach(track => track.stop());
+        stream.getTracks().forEach(track => track.stop()); // Освобождаем поток
 
         log.innerText = "3/3 Запуск видеопотока...";
 
@@ -145,7 +164,7 @@
         frame.style.display = "block";
 
         await codeReader.decodeFromVideoDevice(
-          undefined,
+          undefined, // Использовать камеру по умолчанию
           video,
           (result, error) => {
             if (result && !detected) {
@@ -153,6 +172,7 @@
               const value = result.getText();
               stopScanner();
 
+              // Проверка на допустимые символы для Telegram
               if (!/^[A-Za-z0-9_-]{1,64}$/.test(value)) {
                 video.style.display = "none";
                 frame.style.display = "none";
@@ -164,11 +184,13 @@
                 return;
               }
 
-              const telegramUrl = "https://t.me" + BOT_USERNAME + "?start=" + encodeURIComponent(value);
+              const telegramUrl = https://t.me/${BOT_USERNAME}?start=${encodeURIComponent(value)};
 
-              if (tg && tg.openTelegramLink && tg.initData) {
+              // Открытие ссылки
+              if (tg && tg.openTelegramLink) {
                 tg.openTelegramLink(telegramUrl);
-                tg.close();
+                // Закрываем Mini App после перехода
+                setTimeout(() => { try { tg.close(); } catch (e) {} }, 100);
               } else {
                 window.location.href = telegramUrl;
               }
@@ -183,7 +205,15 @@
         video.style.display = "none";
         frame.style.display = "none";
         startScreen.style.display = "block";
-        log.innerText = "Ошибка: " + (error.message || error.name);
+        
+        let userMessage = error.message || error.name;
+        if (error.name === 'NotAllowedError') {
+          userMessage = "Доступ к камере запрещён. Разрешите доступ в настройках Telegram (Настройки → Конфиденциальность → Камера).";
+        } else if (error.name === 'NotFoundError') {
+          userMessage = "Камера не найдена на вашем устройстве.";
+        }
+        
+        showError(userMessage);
         starting = false;
         btn.disabled = false;
       }
