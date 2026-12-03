@@ -7,10 +7,7 @@
   <script src="https://telegram.org"></script>
 
   <style>
-    * {
-      box-sizing: border-box;
-    }
-
+    * { box-sizing: border-box; }
     body {
       margin: 0;
       background: #000;
@@ -24,7 +21,6 @@
       align-items: center;
       justify-content: center;
     }
-
     video {
       display: none;
       position: fixed;
@@ -34,14 +30,12 @@
       object-fit: cover;
       z-index: 1;
     }
-
     .ui {
       position: relative;
       z-index: 3;
       padding: 20px;
       width: 100%;
     }
-
     .frame {
       display: none;
       position: fixed;
@@ -56,7 +50,6 @@
       box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
       pointer-events: none;
     }
-
     #btn {
       background: #2ea6ff;
       color: white;
@@ -67,11 +60,7 @@
       font-weight: bold;
       cursor: pointer;
     }
-
-    #btn:disabled {
-      opacity: 0.5;
-    }
-
+    #btn:disabled { opacity: 0.5; }
     #log {
       margin: 20px auto 0;
       max-width: 320px;
@@ -84,20 +73,18 @@
 <body>
 
   <div class="ui" id="start-screen">
-    <button id="btn">📷 Включить сканер</button>
+    <button id="btn" type="button">📷 Включить сканер</button>
     <div id="log">Наведите камеру на штрихкод товара</div>
   </div>
 
   <div class="frame" id="frame"></div>
-  <video id="video" playsinline muted></video>
+  <video id="video" playsinline muted autoplay></video>
 
-  <!-- Библиотека распознавания штрихкодов -->
-  <script src="https://unpkg.com"></script>
+  <!-- Локальный файл библиотеки из вашего репозитория (запасной вариант — jsdelivr) -->
+  <script src="./zxing.min.js" onerror="this.onerror=null;this.src='https://jsdelivr.net';"></script>
 
   <script>
-    // НАСТРОЙКИ
     const BOT_USERNAME = "aredvko_store_bot";
-
     const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
     if (tg) {
       tg.ready();
@@ -114,30 +101,41 @@
     let detected = false;
     let starting = false;
 
-    // ОСТАНОВКА СКАНЕРА
     function stopScanner() {
       if (codeReader) {
-        codeReader.reset();
+        try { codeReader.reset(); } catch (e) {}
       }
-      video.srcObject = null;
+      if (video.srcObject) {
+        video.srcObject.getTracks().forEach(track => track.stop());
+        video.srcObject = null;
+      }
     }
 
-    // ЗАПУСК СКАНЕРА
     async function startScanner() {
       if (starting || detected) return;
 
       starting = true;
       btn.disabled = true;
-      log.innerText = "Загружаем сканер...";
+      log.innerText = "1/3 Проверка библиотеки...";
 
       try {
         if (!window.ZXing) {
-          throw new Error("Библиотека ZXing не загрузилась. Проверьте интернет.");
+          throw new Error("Библиотека ZXing не загружена. Откройте страницу в Chrome или загрузите zxing.min.js в репозиторий.");
         }
 
+        log.innerText = "2/3 Запрос доступа к камере...";
+
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          throw new Error("Нет доступа к камере. Необходим HTTPS.");
+          throw new Error("Браузер Telegram заблокировал камеру. Нажмите три точки сверху -> Открыть в Chrome.");
         }
+
+        // Явно запрашиваем разрешение на камеру до запуска ZXing
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "environment" }
+        });
+        stream.getTracks().forEach(track => track.stop());
+
+        log.innerText = "3/3 Запуск видеопотока...";
 
         detected = false;
         codeReader = new ZXing.BrowserMultiFormatReader();
@@ -155,12 +153,11 @@
               const value = result.getText();
               stopScanner();
 
-              // Проверка допустимых символов для start-параметра Telegram
               if (!/^[A-Za-z0-9_-]{1,64}$/.test(value)) {
                 video.style.display = "none";
                 frame.style.display = "none";
                 startScreen.style.display = "block";
-                log.innerText = "Код не подходит для передачи Telegram: " + value;
+                log.innerText = "Код не подходит для Telegram: " + value;
                 detected = false;
                 starting = false;
                 btn.disabled = false;
@@ -169,8 +166,7 @@
 
               const telegramUrl = "https://t.me" + BOT_USERNAME + "?start=" + encodeURIComponent(value);
 
-              // Переход в Telegram (плавное закрытие если открыто внутри WebApp)
-              if (tg && tg.openTelegramLink) {
+              if (tg && tg.openTelegramLink && tg.initData) {
                 tg.openTelegramLink(telegramUrl);
                 tg.close();
               } else {
@@ -187,7 +183,7 @@
         video.style.display = "none";
         frame.style.display = "none";
         startScreen.style.display = "block";
-        log.innerText = "Ошибка: " + error.name + " — " + error.message;
+        log.innerText = "Ошибка: " + (error.message || error.name);
         starting = false;
         btn.disabled = false;
       }
@@ -195,6 +191,5 @@
 
     btn.addEventListener("click", startScanner);
   </script>
-
 </body>
 </html>
