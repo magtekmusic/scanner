@@ -3,60 +3,83 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Сканер штрихкодов</title>
+  <title>Сканер</title>
   <script src="https://telegram.org"></script>
-  <script src="https://unpkg.com"></script>
   <style>
-    body { margin: 0; background: #111; color: #fff; font-family: sans-serif; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; }
-    #reader { width: 100%; max-width: 450px; }
-    .hint { padding: 15px; font-size: 16px; }
-    #start-btn { background: #2ea6ff; color: #fff; border: none; padding: 14px 28px; font-size: 16px; border-radius: 10px; cursor: pointer; margin-top: 15px; display: none; }
-    #status { color: #ff6b6b; padding: 10px; font-size: 14px; }
+    body { margin: 0; background: #000; color: #fff; font-family: sans-serif; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; overflow: hidden; }
+    video { width: 100%; height: 100%; object-fit: cover; position: absolute; top: 0; left: 0; z-index: 1; }
+    .overlay { position: relative; z-index: 2; background: rgba(0,0,0,0.5); padding: 12px 20px; border-radius: 12px; margin-bottom: auto; margin-top: 20px; }
+    .frame { position: relative; z-index: 2; width: 260px; height: 140px; border: 3px solid #00ff88; border-radius: 16px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45); margin: auto; }
+    #msg { position: relative; z-index: 2; background: rgba(200,0,0,0.85); padding: 12px; border-radius: 8px; margin: 20px; display: none; }
   </style>
 </head>
 <body>
-  <div class="hint">Наведите камеру на штрихкод этикетки</div>
-  <div id="reader"></div>
-  <button id="start-btn" onclick="startCamera()">📷️ Запустить камеру</button>
-  <div id="status"></div>
+  <div class="overlay">Наведите рамку на штрихкод</div>
+  <div class="frame"></div>
+  <div id="msg"></div>
+  <video id="video" playsinline autoplay muted></video>
 
   <script>
     const tg = window.Telegram.WebApp;
     tg.expand();
 
-    const html5QrCode = new Html5Qrcode("reader");
-    const statusEl = document.getElementById("status");
-    const startBtn = document.getElementById("start-btn");
+    const video = document.getElementById('video');
+    const msg = document.getElementById('msg');
 
-    function onScanSuccess(decodedText) {
-      html5QrCode.stop().then(() => {
-        tg.sendData(decodedText);
-        tg.close();
-      }).catch(() => {
-        tg.sendData(decodedText);
-        tg.close();
-      });
+    function showError(text) {
+      msg.style.display = 'block';
+      msg.innerText = text;
     }
 
-    function startCamera() {
-      startBtn.style.display = "none";
-      statusEl.innerText = "Запуск камеры...";
-      
-      html5QrCode.start(
-        { facingMode: "environment" },
-        { fps: 15, qrbox: { width: 260, height: 140 } },
-        onScanSuccess,
-        () => {}
-      ).then(() => {
-        statusEl.innerText = "";
-      }).catch(err => {
-        statusEl.innerText = "Нет доступа к камере. Разрешите доступ к камере для Telegram в настройках телефона и нажмите кнопку ниже.";
-        startBtn.style.display = "inline-block";
-      });
+    async function init() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' }
+        });
+        video.srcObject = stream;
+        await video.play();
+
+        if ('BarcodeDetector' in window) {
+          const detector = new BarcodeDetector();
+          setInterval(async () => {
+            if (video.readyState === video.HAVE_ENOUGH_DATA) {
+              try {
+                const barcodes = await detector.detect(video);
+                if (barcodes.length > 0) {
+                  const code = barcodes[0].rawValue;
+                  stream.getTracks().forEach(t => t.stop());
+                  tg.sendData(code);
+                  tg.close();
+                }
+              } catch (e) {}
+            }
+          }, 250);
+        } else {
+          // Если встроенный сканер не поддерживается, подгружаем библиотеку с быстрого CDN jsdelivr
+          const s = document.createElement('script');
+          s.src = 'https://jsdelivr.net';
+          s.onload = () => {
+            stream.getTracks().forEach(t => t.stop());
+            video.style.display = 'none';
+            document.querySelector('.frame').style.display = 'none';
+            const div = document.createElement('div');
+            div.id = 'reader';
+            div.style.width = '100%';
+            div.style.zIndex = '3';
+            document.body.appendChild(div);
+            const scanner = new Html5Qrcode('reader');
+            scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 250, height: 140 } }, (txt) => {
+              scanner.stop().then(() => { tg.sendData(txt); tg.close(); });
+            }, () => {});
+          };
+          document.head.appendChild(s);
+        }
+      } catch (err) {
+        showError('Ошибка камеры: ' + err.message + '. Проверьте права доступа к камере для Telegram.');
+      }
     }
 
-    // Запускаем камеру сразу при открытии
-    startCamera();
+    init();
   </script>
 </body>
 </html>
