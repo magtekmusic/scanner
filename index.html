@@ -6,45 +6,53 @@
   <title>Сканер товаров</title>
 
   <style>
+    * {
+      box-sizing: border-box;
+    }
+
     body {
       margin: 0;
       background: #000;
       color: #fff;
-      font-family: sans-serif;
+      font-family: Arial, sans-serif;
       text-align: center;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
+      height: 100vh;
       height: 100dvh;
       overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
 
     video {
+      display: none;
+      position: fixed;
+      inset: 0;
       width: 100%;
       height: 100%;
       object-fit: cover;
-      position: absolute;
-      inset: 0;
       z-index: 1;
-      display: none;
     }
 
     .ui {
       position: relative;
-      z-index: 2;
+      z-index: 3;
       padding: 20px;
+      width: 100%;
     }
 
     .frame {
-      position: absolute;
+      display: none;
+      position: fixed;
       z-index: 2;
       width: 280px;
       height: 130px;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
       border: 3px solid #00ff88;
       border-radius: 16px;
-      box-shadow: 0 0 0 9999px rgba(0,0,0,.45);
-      display: none;
+      box-shadow: 0 0 0 9999px rgba(0,0,0,0.45);
       pointer-events: none;
     }
 
@@ -52,17 +60,22 @@
       background: #2ea6ff;
       color: white;
       border: none;
-      padding: 18px 32px;
+      padding: 18px 30px;
       border-radius: 16px;
-      font-size: 20px;
+      font-size: 19px;
       font-weight: bold;
+      cursor: pointer;
+    }
+
+    #btn:disabled {
+      opacity: 0.5;
     }
 
     #log {
-      margin-top: 15px;
-      font-size: 14px;
-      color: #ccc;
+      margin: 20px auto 0;
       max-width: 320px;
+      font-size: 15px;
+      color: #ccc;
       overflow-wrap: anywhere;
     }
   </style>
@@ -71,95 +84,166 @@
 <body>
 
   <div class="ui" id="start-screen">
- <button id="btn">📷️ Включить сканер</button>
-    <div id="log">Нажмите кнопку для запуска камеры</div>
+    <button id="btn">📷️ Включить сканер</button>
+    <div id="log">
+      Наведите камеру на штрихкод товара
+    </div>
   </div>
 
   <div class="frame" id="frame"></div>
-<video id="video" playsinline muted></video>
 
-<script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+  <video id="video" playsinline muted></video>
 
-<script>
-const BOT_USERNAME = "aredvko_store_bot";
+  <!-- Библиотека распознавания штрихкодов -->
+  <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
 
-const video = document.getElementById("video");
-const log = document.getElementById("log");
-const btn = document.getElementById("btn");
-const frame = document.getElementById("frame");
-const startScreen = document.getElementById("start-screen");
+  <script>
+    // НАСТРОЙКИ
+    const BOT_USERNAME = "aredvko_store_bot";
 
-let codeReader = null;
-let controls = null;
-let detected = false;
+    const video = document.getElementById("video");
+    const log = document.getElementById("log");
+    const btn = document.getElementById("btn");
+    const frame = document.getElementById("frame");
+    const startScreen = document.getElementById("start-screen");
 
-async function startScanner() {
-  try {
-    log.innerText = "Запускаем сканер...";
-    btn.disabled = true;
+    let codeReader = null;
+    let controls = null;
+    let detected = false;
+    let starting = false;
 
-    if (!window.ZXing) {
-      throw new Error("Не удалось загрузить библиотеку ZXing. Проверь интернет.");
+    // ОСТАНОВКА СКАНЕРА
+    function stopScanner() {
+      if (controls) {
+        controls.stop();
+        controls = null;
+      }
+
+      if (codeReader) {
+        codeReader.reset();
+      }
+
+      video.srcObject = null;
     }
 
-    codeReader = new ZXing.BrowserMultiFormatReader();
+    // ЗАПУСК СКАНЕРА
+    async function startScanner() {
 
-    startScreen.style.display = "none";
-    video.style.display = "block";
-    frame.style.display = "block";
+      if (starting || detected) return;
 
-    await codeReader.decodeFromVideoDevice(
-      undefined,
-      video,
-      (result, error, scannerControls) => {
+      starting = true;
+      btn.disabled = true;
 
-        if (scannerControls) {
-          controls = scannerControls;
+      log.innerText = "Загружаем сканер...";
+
+      try {
+
+        // Проверяем библиотеку
+        if (!window.ZXing) {
+          throw new Error(
+            "Библиотека ZXing не загрузилась. Проверь интернет."
+          );
         }
 
-if (result && !detected) {
-  detected = true;
+        // Проверяем камеру
+        if (!navigator.mediaDevices ||
+            !navigator.mediaDevices.getUserMedia) {
+          throw new Error(
+            "Нет доступа к камере. Необходим HTTPS."
+          );
+        }
 
-  const value = result.getText();
+        detected = false;
 
-  log.innerText = "✅ ШТРИХКОД НАЙДЕН: " + value;
+        codeReader = new ZXing.BrowserMultiFormatReader();
 
-  alert("Распознан код: " + value);
+        startScreen.style.display = "none";
+        video.style.display = "block";
+        frame.style.display = "block";
 
-  stopScanner();
+        log.innerText = "Наведите камеру на штрихкод...";
 
-  window.location.href =
-    "https://t.me/" + BOT_USERNAME +
-    "?start=" + encodeURIComponent(value);
-}
+        // Запускаем распознавание
+        controls = await codeReader.decodeFromVideoDevice(
+          undefined,
+          video,
+          (result, error) => {
+
+            if (result && !detected) {
+
+              detected = true;
+
+              const value = result.getText();
+
+              log.innerText =
+                "Штрихкод найден: " + value;
+
+              // Telegram поддерживает в start-параметре
+              // латинские буквы, цифры, _ и -
+              if (!/^[A-Za-z0-9_-]{1,64}$/.test(value)) {
+
+                stopScanner();
+
+                video.style.display = "none";
+                frame.style.display = "none";
+                startScreen.style.display = "block";
+
+                log.innerText =
+                  "Код не подходит для передачи Telegram: " + value;
+
+                detected = false;
+                starting = false;
+                btn.disabled = false;
+
+                return;
+              }
+
+              // Останавливаем камеру
+              stopScanner();
+
+              log.innerText = "Переходим в Telegram...";
+
+              // Передаём артикул боту
+              const telegramUrl =
+                "https://t.me/" +
+                BOT_USERNAME +
+                "?start=" +
+                encodeURIComponent(value);
+
+              setTimeout(() => {
+                window.location.href = telegramUrl;
+              }, 300);
+            }
+          }
+        );
+
+        // Если код считался до завершения запуска
+        if (detected && controls) {
+          controls.stop();
+        }
+
+        starting = false;
+
+      } catch (error) {
+
+        stopScanner();
+
+        video.style.display = "none";
+        frame.style.display = "none";
+        startScreen.style.display = "block";
+
+        log.innerText =
+          "Ошибка: " + error.name + " — " + error.message;
+
+        starting = false;
+        btn.disabled = false;
       }
-    );
+    }
 
-  } catch (error) {
-    stopScanner();
+    // ПОДКЛЮЧАЕМ КНОПКУ
+    btn.addEventListener("click", startScanner);
 
-    startScreen.style.display = "block";
-    video.style.display = "none";
-    frame.style.display = "none";
-    btn.disabled = false;
-
-    log.innerText = "Ошибка: " + error.message;
-  }
-}
-
-function stopScanner() {
-  if (controls) {
-    controls.stop();
-    controls = null;
-  }
-
-  if (codeReader) {
-    codeReader.reset();
-  }
-
-  video.srcObject = null;
-}
-</script>
+  </script>
 
 </body>
 </html>
