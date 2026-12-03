@@ -203,18 +203,17 @@
 
               log.innerText = "Переходим в Telegram...";
 
-              // Передаём артикул боту
-              const telegramUrl =
-                "https://t.me/" +
-                BOT_USERNAME +
-                "?start=" +
-                encodeURIComponent(value);
+// Передаём артикул боту
+const telegramUrl =
+  "https://t.me/" +
+  BOT_USERNAME +
+  "?start=" +
+  encodeURIComponent(value);
 
-              setTimeout(() => {
-                window.location.href = telegramUrl;
-              }, 300);
-            }
-          }
+setTimeout(() => {
+  window.location.href = telegramUrl;
+}, 300);
+}
         );
 
         // Если код считался до завершения запуска
