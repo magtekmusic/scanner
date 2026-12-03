@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Сканер штрихкодов</title>
+  <script src="https://telegram.org"></script>
+  <script src="https://unpkg.com"></script>
+  <style>
+    body { margin: 0; background: #000; color: #fff; font-family: sans-serif; text-align: center; }
+    #reader { width: 100%; max-width: 500px; margin: 0 auto; }
+    .hint { padding: 15px; font-size: 16px; }
+  </style>
+</head>
+<body>
+  <div class="hint">Наведите камеру на штрихкод этикетки</div>
+  <div id="reader"></div>
+
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.expand();
+
+    function onScanSuccess(decodedText) {
+      tg.sendData(decodedText);
+      tg.close();
+    }
+
+    const html5QrcodeScanner = new Html5QrcodeScanner(
+      "reader",
+      { fps: 10, qrbox: { width: 250, height: 150 } },
+      false
+    );
+    html5QrcodeScanner.render(onScanSuccess);
+  </script>
+</body>
+</html>
