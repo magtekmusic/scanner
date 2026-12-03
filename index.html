@@ -7,50 +7,79 @@
   <style>
     body { margin: 0; background: #000; color: #fff; font-family: sans-serif; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: space-between; height: 100vh; overflow: hidden; }
     video { width: 100%; height: 100%; object-fit: cover; position: absolute; top: 0; left: 0; z-index: 1; }
-    .top { position: relative; z-index: 2; background: rgba(0,0,0,0.65); padding: 12px 20px; border-radius: 12px; margin-top: 20px; font-size: 16px; }
-    .frame { position: relative; z-index: 2; width: 280px; height: 130px; border: 3px solid #00ff88; border-radius: 16px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45); margin: auto; }
+    .top { position: relative; z-index: 2; background: rgba(0,0,0,0.7); padding: 12px 20px; border-radius: 12px; margin-top: 20px; font-size: 15px; max-width: 90%; }
+    .frame { position: relative; z-index: 2; width: 280px; height: 130px; border: 3px solid #00ff88; border-radius: 16px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45); }
+    .bottom { position: relative; z-index: 2; margin-bottom: 30px; }
+    button { background: #2ea6ff; color: #fff; border: none; padding: 12px 20px; border-radius: 12px; font-size: 16px; font-weight: bold; }
   </style>
 </head>
 <body>
-  <div class="top" id="status">Наведите зелёную рамку на штрихкод</div>
+  <div class="top" id="status">Запуск камеры...</div>
   <div class="frame"></div>
+  <div class="bottom">
+    <button onclick="nextCam()">🔄 Переключить камеру</button>
+  </div>
   <video id="video" playsinline autoplay muted></video>
 
   <script>
-    const BOT_USERNAME = "aredvko_store_bot"; // Впиши логин бота БЕЗ @
+    const BOT_USERNAME = "ВАШ_БОТ_ЮЗЕРНЕЙМ";
     const video = document.getElementById('video');
     const statusEl = document.getElementById('status');
+    let devices = [];
+    let camIdx = 0;
+    let stream = null;
 
-    async function init() {
+    async function openCam(deviceId) {
+      if (stream) stream.getTracks().forEach(t => t.stop());
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment' }
-        });
+        const constraints = deviceId
+          ? { video: { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } } }
+          : { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } };
+
+        stream = await navigator.mediaDevices.getUserMedia(constraints);
         video.srcObject = stream;
         await video.play();
-
-        if ('BarcodeDetector' in window) {
-          const detector = new BarcodeDetector();
-          setInterval(async () => {
-            if (video.readyState === video.HAVE_ENOUGH_DATA) {
-              try {
-                const barcodes = await detector.detect(video);
-                if (barcodes.length > 0) {
-                  const code = encodeURIComponent(barcodes[0].rawValue);
-                  statusEl.innerText = "✅ Считано: " + barcodes[0].rawValue;
-                  stream.getTracks().forEach(t => t.stop());
-                  window.location.href = https://t.me{BOT_USERNAME}?start=${code};
-                }
-              } catch (e) {}
-            }
-          }, 200);
-        } else {
-          statusEl.innerText = "Откройте эту страницу в Google Chrome";
-        }
-      } catch (err) {
-        statusEl.innerText = "Ошибка камеры: " + err.message;
+        const track = stream.getVideoTracks()[0];
+        statusEl.innerText = "Камера: " + (track.label || "Активна");
+      } catch (e) {
+        statusEl.innerText = "Ошибка: " + e.name + " - " + e.message;
       }
     }
+
+    function nextCam() {
+      if (devices.length > 0) {
+        camIdx = (camIdx + 1) % devices.length;
+        openCam(devices[camIdx].deviceId);
+      }
+    }
+
+    async function init() {
+      await openCam();
+      const all = await navigator.mediaDevices.enumerateDevices();
+      devices = all.filter(d => d.kind === 'videoinput');
+      if (devices.length > 1) {
+        camIdx = devices.length - 1;
+        await openCam(devices[camIdx].deviceId);
+      }
+
+      if ('BarcodeDetector' in window) {
+        const detector = new BarcodeDetector();
+        setInterval(async () => {
+          if (video.readyState === video.HAVE_ENOUGH_DATA) {
+            try {
+              const codes = await detector.detect(video);
+              if (codes.length > 0) {
+                const code = encodeURIComponent(codes[0].rawValue);
+                statusEl.innerText = "✅ Код: " + codes[0].rawValue;
+                if (stream) stream.getTracks().forEach(t => t.stop());
+                window.location.href = https://t.me{BOT_USERNAME}?start=${code};
+              }
+            } catch (e) {}
+          }
+        }, 200);
+      }
+    }
+
     init();
   </script>
 </body>
