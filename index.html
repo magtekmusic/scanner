@@ -71,161 +71,49 @@
 <body>
 
   <div class="ui" id="start-screen">
-   <button id="btn">📷️ Включить сканер</button>
+  <button id="btn" onclick="startScanner()">
+  📷️ Включить сканер
+</button>
     <div id="log">Нажмите кнопку для запуска камеры</div>
   </div>
 
   <div class="frame" id="frame"></div>
   <video id="video" playsinline muted></video>
 
-  <script>
-    const BOT_USERNAME = "aredvko_store_bot";
+ <script>
+const video = document.getElementById("video");
+const log = document.getElementById("log");
+const btn = document.getElementById("btn");
+const frame = document.getElementById("frame");
+const startScreen = document.getElementById("start-screen");
 
-    const video = document.getElementById("video");
-    const log = document.getElementById("log");
-    const frame = document.getElementById("frame");
-    const startScreen = document.getElementById("start-screen");
-    const btn = document.getElementById("btn");
-
-    let stream = null;
-    let scanning = false;
-    let detected = false;
-    let detector = null;
-
-    function stopCamera() {
-      scanning = false;
-
-      if (stream) {
-        stream.getTracks().forEach(track => track.stop());
-        stream = null;
-      }
-
-      video.srcObject = null;
+async function startScanner() {
+  log.innerText = "1. JavaScript работает! Запрашиваем камеру...";
+  
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error("Нет доступа к API камеры. Проверь HTTPS.");
     }
 
-    async function scan() {
-      if (!scanning || detected) return;
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "environment" },
+      audio: false
+    });
 
-      if (video.readyState >= 2) {
-        try {
-          const codes = await detector.detect(video);
+    video.srcObject = stream;
+    video.style.display = "block";
+    await video.play();
 
-          if (codes.length > 0) {
-            const value = codes[0].rawValue;
+    startScreen.style.display = "none";
+    frame.style.display = "block";
 
-            if (!value) return;
+    log.innerText = "Камера успешно запущена!";
 
-            detected = true;
-            log.innerText = "Штрихкод найден: " + value;
-
-            stopCamera();
-
-            // Для обычных товарных EAN/UPC штрихкодов
-            // значение состоит из цифр и подходит для start-параметра.
-            if (!/^[A-Za-z0-9_-]{1,64}$/.test(value)) {
-              log.innerText =
-                "Неподдерживаемый формат кода для Telegram: " + value;
-              startScreen.style.display = "block";
-              video.style.display = "none";
-              frame.style.display = "none";
-              return;
-            }
-
-           window.location.href =
-  "https://t.me/" + BOT_USERNAME + "?start=" + encodeURIComponent(value);
-
-            return;
-          }
-        } catch (error) {
-          log.innerText = "Ошибка распознавания: " + error.message;
-        }
-      }
-
-      if (scanning) {
-        setTimeout(scan, 200);
-      }
-    }
-
-    async function startScanner() {
-      try {
-        log.innerText = "Запрашиваем доступ к камере...";
-        btn.disabled = true;
-
-        if (!navigator.mediaDevices ||
-            !navigator.mediaDevices.getUserMedia) {
-          throw new Error(
-            "Браузер не поддерживает доступ к камере. Откройте страницу через HTTPS."
-          );
-        }
-
-        if (!("BarcodeDetector" in window)) {
-          throw new Error(
-            "Браузер не поддерживает BarcodeDetector. Нужен другой браузер или библиотека распознавания."
-          );
-        }
-
-        const formats = await BarcodeDetector.getSupportedFormats();
-
-        const preferred = [
-          "ean_13",
-          "ean_8",
-          "upc_a",
-          "upc_e",
-          "code_128",
-          "code_39",
-          "itf"
-        ];
-
-        const supported = preferred.filter(
-          format => formats.includes(format)
-        );
-
-        if (supported.length === 0) {
-          throw new Error("Нет поддерживаемых форматов товарных штрихкодов.");
-        }
-
-        detector = new BarcodeDetector({
-          formats: supported
-        });
-
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: {
-            facingMode: { ideal: "environment" },
-            width: { ideal: 1280 },
-            height: { ideal: 720 }
-          }
-        });
-
-        video.srcObject = stream;
-        video.style.display = "block";
-
-        await video.play();
-
-        startScreen.style.display = "none";
-        frame.style.display = "block";
-
-        detected = false;
-        scanning = true;
-
-        scan();
-
-      } catch (error) {
-        stopCamera();
-
-        video.style.display = "none";
-        frame.style.display = "none";
-        startScreen.style.display = "block";
-
-        log.innerText =
-          "Ошибка (" + error.name + "): " + error.message;
-
-        btn.disabled = false;
-      }
-    }
-
-  btn.addEventListener("click", startScanner);
-  </script>
+  } catch (error) {
+    log.innerText = "Ошибка: " + error.name + " — " + error.message;
+  }
+}
+</script>
 
 </body>
 </html>
